@@ -65,7 +65,7 @@ export const config = {
     retryMaxWaitMs: Number(process.env.LLM_RETRY_MAX_WAIT_MS || 15_000),
   },
   tts: {
-    enabled: aiEnabled && process.env.TTS_ENABLED !== 'false',
+    enabled: aiEnabled && process.env.TTS_ENABLED === 'true',
     provider: process.env.TTS_PROVIDER || 'azure',
     apiKey: process.env.AZURE_SPEECH_KEY || '',
     region: process.env.AZURE_SPEECH_REGION || 'brazilsouth',

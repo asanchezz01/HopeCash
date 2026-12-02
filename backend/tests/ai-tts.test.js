@@ -10,6 +10,7 @@ beforeAll(async () => {
   api = await makeApp();
   token = (await registerUser(api)).access_token;
   config.tts.apiKey = 'test-azure-key';
+  config.tts.enabled = true;
   config.tts.region = 'brazilsouth';
 });
 

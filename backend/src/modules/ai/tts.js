@@ -1,4 +1,5 @@
 import { config } from '../../config.js';
+import { voiceConfig, synthesize } from './realtime-voice.js';
 
 export class TtsError extends Error {
   constructor(message, options = {}) {
@@ -92,12 +93,36 @@ export const tts = {
     if (!config.tts.enabled) throw new TtsError('Voz da Hope desabilitada neste ambiente');
     const input = normalizeSpeechText(text).slice(0, config.tts.maxChars);
     if (!input) throw new TtsError('Texto vazio para síntese de voz');
+    if (config.tts.provider === 'gateway') {
+      const voice = voiceConfig();
+      if (!voice) throw new TtsError('Chave de voz do gateway não configurada');
+      try {
+        const bytes = await synthesize(input, voice, config.tts.timeoutMs);
+        return { bytes, contentType: 'audio/wav', provider: 'gateway', voice: voice.voice };
+      } catch (cause) {
+        throw new TtsError('O gateway de voz não retornou áudio', { cause });
+      }
+    }
     if (config.tts.provider !== 'azure') throw new TtsError(`Provedor TTS não suportado: ${config.tts.provider}`);
     return azureSpeech(input);
   },
 
   async health() {
     if (!config.tts.enabled) return { ok: false, disabled: true, reason: 'TTS_DISABLED' };
+    if (config.tts.provider === 'gateway') {
+      const voice = voiceConfig();
+      if (!voice) return { ok: false, provider: 'gateway', reason: 'VOICE_GATEWAY_NOT_CONFIGURED' };
+      try {
+        const base = voice.base.replace(/\/+$/, '').replace(/\/v1$/, '');
+        const response = await fetch(`${base}/v1/models`, {
+          headers: { Authorization: `Bearer ${voice.apiKey}` }, signal: AbortSignal.timeout(5_000),
+        });
+        const catalog = response.ok ? await response.json() : {};
+        return { ok: catalog.data?.some(item => item.id === 'gpt-realtime-2.1-mini') ?? false, provider: 'gateway', voice: voice.voice };
+      } catch {
+        return { ok: false, provider: 'gateway', reason: 'VOICE_GATEWAY_UNAVAILABLE' };
+      }
+    }
     if (!config.tts.apiKey || !config.tts.region) {
       return { ok: false, provider: 'azure', reason: 'AZURE_SPEECH_NOT_CONFIGURED' };
     }

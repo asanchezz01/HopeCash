@@ -33,7 +33,7 @@ router.get('/health', async (_req, res) => {
   res.json({ data: await llm.health() });
 });
 
-/** Sintetiza uma resposta da Hope por Azure Speech. */
+/** Sintetiza uma resposta da Hope. */
 router.post('/speech', validate(z.object({
   text: z.string().trim().min(1).max(config.tts.maxChars),
 })), async (req, res) => {
@@ -43,7 +43,7 @@ router.post('/speech', validate(z.object({
       'content-type': audio.contentType,
       'content-length': String(audio.bytes.length),
       'cache-control': 'private, no-store',
-      'x-hope-voice': config.tts.voice,
+      'x-hope-voice': audio.voice || config.tts.voice,
       'x-tts-provider': audio.provider,
     });
     res.send(audio.bytes);

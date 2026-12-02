@@ -85,6 +85,45 @@ describe('Voz da Hope — Azure Speech', () => {
     expect(res.body.error.code).toBe('TTS_UNAVAILABLE');
   });
 
+  it('pelo gateway, monta WAV a partir do áudio PCM do modelo realtime', async () => {
+    const pcm = Buffer.from([1, 2, 3, 4]);
+    let sent;
+    class FakeSocket extends EventTarget {
+      constructor(url, init) {
+        super();
+        this.url = String(url);
+        this.auth = init.headers.Authorization;
+        setTimeout(() => this.emit({ type: 'session.created' }));
+      }
+      emit(event) { this.dispatchEvent(Object.assign(new Event('message'), { data: JSON.stringify(event) })); }
+      send(data) {
+        sent = { url: this.url, auth: this.auth, body: JSON.parse(data) };
+        this.emit({ type: 'response.output_audio.delta', delta: pcm.toString('base64') });
+        this.emit({ type: 'response.done', response: { status: 'completed' } });
+      }
+      close() {}
+    }
+    vi.stubGlobal('WebSocket', FakeSocket);
+    vi.stubEnv('VOICE_GATEWAY_URL', 'https://gateway.test/v1');
+    vi.stubEnv('VOICE_GATEWAY_KEY', 'voice-key');
+    config.tts.provider = 'gateway';
+    try {
+      const res = await api.post('/api/v1/ai/speech').set(auth(token)).send({ text: 'Seu saldo é R$ 10,00.' });
+      expect(res.status).toBe(200);
+      expect(res.headers['content-type']).toContain('audio/wav');
+      expect(res.headers['x-tts-provider']).toBe('gateway');
+      expect(res.body.subarray(0, 4).toString()).toBe('RIFF');
+      expect(res.body.readUInt32LE(40)).toBe(pcm.length);
+      expect(Buffer.compare(res.body.subarray(44), pcm)).toBe(0);
+      expect(sent.url).toBe('wss://gateway.test/v1/realtime?model=gpt-realtime-2.1-mini');
+      expect(sent.auth).toBe('Bearer voice-key');
+      expect(sent.body.response.instructions).toContain('Seu saldo é 10 reais.');
+    } finally {
+      config.tts.provider = 'azure';
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('exige autenticação', async () => {
     const res = await api.post('/api/v1/ai/speech').send({ text: 'Teste' });
     expect(res.status).toBe(401);

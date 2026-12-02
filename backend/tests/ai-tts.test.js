@@ -97,7 +97,13 @@ describe('Voz da Hope — Azure Speech', () => {
       }
       emit(event) { this.dispatchEvent(Object.assign(new Event('message'), { data: JSON.stringify(event) })); }
       send(data) {
-        sent = { url: this.url, auth: this.auth, body: JSON.parse(data) };
+        const body = JSON.parse(data);
+        if (body.type === 'session.update') {
+          expect(body.session.audio.output).toEqual({ voice: 'marin', speed: 0.96 });
+          this.emit({ type: 'session.updated' });
+          return;
+        }
+        sent = { url: this.url, auth: this.auth, body };
         this.emit({ type: 'response.output_audio.delta', delta: pcm.toString('base64') });
         this.emit({ type: 'response.done', response: { status: 'completed' } });
       }

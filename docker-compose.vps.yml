@@ -29,14 +29,17 @@ services:
     networks:
       - proxy
 
+  # O banco da VPS é o MySQL central (newhope-mysql, /opt/mysql, rede newhope_db). O serviço
+  # mysql do docker-compose.yml fica desligado aqui; o volume hopecash_hopecash_mysql antigo
+  # foi mantido só como cópia de segurança da migração.
   mysql:
-    restart: unless-stopped
+    profiles: ["banco-local"]
 
   api:
     restart: unless-stopped
-    # Banco: HOPECASH_DB_HOST=newhope-mysql no .env da VPS aponta a API para o MySQL central.
+    depends_on: !reset {}
     environment:
-      DB_HOST: ${HOPECASH_DB_HOST:-mysql}
+      DB_HOST: ${HOPECASH_DB_HOST:-newhope-mysql}
     networks:
       - newhope_db
 

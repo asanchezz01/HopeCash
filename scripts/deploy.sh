@@ -341,9 +341,13 @@ else
   done
 fi
 
+# Container do banco: o hopecash-mysql deste compose ou, na VPS NewHope, o MySQL central
+# (DB_CONTAINER=newhope-mysql no .env). O usuário e o banco são os mesmos nos dois.
+DB_CONTAINER="${DB_CONTAINER:-hopecash-mysql}"
+
 backup_database() {
-  if ! docker container inspect hopecash-mysql >/dev/null 2>&1 \
-    || [ "$(docker inspect -f '{{.State.Running}}' hopecash-mysql 2>/dev/null)" != "true" ]; then
+  if ! docker container inspect "$DB_CONTAINER" >/dev/null 2>&1 \
+    || [ "$(docker inspect -f '{{.State.Running}}' "$DB_CONTAINER" 2>/dev/null)" != "true" ]; then
     echo "MySQL ainda não existe; backup pré-deploy dispensado."
     return 0
   fi
@@ -354,7 +358,7 @@ backup_database() {
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
   backup_path="$DEPLOY_BACKUP_DIR/pre-deploy-${stamp}-${BUILD_REF}.sql.gz"
   echo "Criando backup transacional em $backup_path"
-  docker exec -e "MYSQL_PWD=$MYSQL_PASSWORD" hopecash-mysql \
+  docker exec -e "MYSQL_PWD=$MYSQL_PASSWORD" "$DB_CONTAINER" \
     mysqldump --user="$MYSQL_USER" --single-transaction --quick --no-tablespaces \
       --routines --events --triggers "$MYSQL_DATABASE" \
     | gzip -9 > "$backup_path"
@@ -419,7 +423,14 @@ echo "Construindo novas imagens (aplicacao atual segue no ar durante o build)...
 
 # Garante infraestrutura no ar sem forcar recriacao. Se já estiver com a mesma
 # configuração, esses comandos são no-op.
-"${COMPOSE[@]}" up -d --no-deps mysql proxy-manager portainer
+# Só os que estão ativos: na VPS o mysql fica num profile desligado (banco no MySQL central), e
+# nomeá-lo aqui o ligaria de novo.
+mapfile -t ACTIVE_SERVICES < <("${COMPOSE[@]}" config --services)
+INFRA=()
+for service in mysql proxy-manager portainer; do
+  if printf '%s\n' "${ACTIVE_SERVICES[@]}" | grep -qx "$service"; then INFRA+=("$service"); fi
+done
+"${COMPOSE[@]}" up -d --no-deps "${INFRA[@]}"
 
 # So troca os containers da aplicacao depois que a imagem nova ja existe: o
 # 'stop antigo + start novo' acontece por servico, minimizando o tempo fora do

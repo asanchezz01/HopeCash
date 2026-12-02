@@ -11,6 +11,9 @@ const mysql = {
     dateStrings: true,
     decimalNumbers: true,
     charset: 'utf8mb4',
+    // TLS: depois de um reinício do MySQL 8, a autenticação completa do caching_sha2_password
+    // exige conexão segura. O certificado é o autoassinado do próprio MySQL.
+    ssl: { rejectUnauthorized: false },
   },
   pool: { min: 2, max: 10 },
   migrations: { directory: './src/db/migrations' },

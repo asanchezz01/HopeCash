@@ -34,12 +34,21 @@ services:
 
   api:
     restart: unless-stopped
+    # Banco: HOPECASH_DB_HOST=newhope-mysql no .env da VPS aponta a API para o MySQL central.
+    environment:
+      DB_HOST: ${HOPECASH_DB_HOST:-mysql}
+    networks:
+      - newhope_db
 
   web:
     restart: unless-stopped
 
   retaguarda:
     restart: unless-stopped
+
+networks:
+  newhope_db:
+    external: true
 
 volumes:
   hopecash_npm_data:
